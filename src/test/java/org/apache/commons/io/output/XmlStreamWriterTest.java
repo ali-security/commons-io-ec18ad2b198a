@@ -16,10 +16,12 @@
  */
 package org.apache.commons.io.output;
 
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
@@ -154,5 +156,30 @@ public class XmlStreamWriterTest {
     @Test
     public void testEBCDICEncoding() throws IOException {
         checkXmlWriter("simple text in EBCDIC", "CP1047");
+    }
+
+    @Test
+    public void testMultiLinePrologEncoding() throws IOException {
+        checkXmlContent("<?xml\nversion=\"1.0\"\r\nencoding=\"ISO-8859-1\"\n?>\n<text>" + TEXT_LATIN1 + "</text>",
+                "ISO-8859-1", null);
+    }
+
+    @Test
+    public void testHostilePrologReDoS() {
+        // A prolog that fits in the first buffer but makes the encoding pattern backtrack (CVE-2024-47554).
+        final StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 1000; i++) {
+            sb.append("<?xml");
+        }
+        for (int i = 0; i < 300; i++) {
+            sb.append(" encoding=");
+        }
+        sb.append("?>\n<text/>");
+        final String xml = sb.toString();
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            for (int i = 0; i < 1000; i++) {
+                checkXmlContent(xml, "UTF-8", null);
+            }
+        });
     }
 }
